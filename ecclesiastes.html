@@ -1,0 +1,262 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>Ecclesiastes mood map</title><link rel="icon" href="data:,">
+<style>
+:root{--bg:#fafaf7;--fg:#222;--mut:#666;--card:#fff;--line:#d8d8d0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1b1b1a;--fg:#eee;--mut:#aaa;--card:#252523;--line:#444}}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,sans-serif;padding:16px;max-width:1100px;margin:auto}
+h1{font-size:22px;margin:0 0 4px}p{color:var(--mut);margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:14px}
+.scroll{overflow-x:auto}svg text{fill:var(--mut);font-size:11px}
+.row{display:grid;grid-template-columns:48px 150px 1fr;gap:8px;align-items:center;padding:4px 6px;border-bottom:1px solid var(--line)}
+.row.sel{background:rgba(120,150,200,.2)}input,select,textarea,button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.avg{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}.avg span{padding:2px 8px;border-radius:12px;border:1px solid var(--line)}
+.leg{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;margin:6px 0}.leg i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px}
+textarea{width:100%;height:70px}
+</style></head><body>
+<h1>Ecclesiastes: verse-by-verse mood</h1>
+<p>My notes paraphrase each verse (no quoted text). Change any rating or note below; the graph updates instantly. Click a bar to jump to its verse.</p>
+<div class="card"><div class="leg" id="leg"></div><div class="scroll"><svg id="ch"></svg></div><div class="avg" id="avg"></div></div>
+<div class="card"><b>Export / import</b> <button id="ex">Export</button> <button id="im">Import</button> <button id="rs">Reset to my ratings</button><textarea id="io" placeholder="JSON appears here; paste edited JSON and press Import"></textarea></div>
+<div class="card" id="list"></div>
+<script>
+const L=[["Very depressing","#c0392b"],["Depressing","#e67e22"],["Neutral","#8e9aa6"],["Positive","#6aa84f"],["Very positive","#1e8449"]];
+const R=[`0 Introduction: the Teacher, son of David
+-2 Vanity of vanities, everything is vanity
+-1 What profit does toil bring?
+-1 Generations pass; earth stays
+0 Sun rises and sets
+0 Wind circles round
+0 Rivers never fill the sea
+-1 Everything is wearisome
+-1 Nothing new under the sun
+-1 Apparent novelty was already old
+-1 Past and future are forgotten
+0 The Teacher was king in Jerusalem
+-1 Seeking wisdom is a heavy burden
+-2 All is vanity, a chasing of wind
+-1 The crooked can't be made straight
+0 He gained great wisdom
+-1 Wisdom and folly are also wind-chasing
+-2 More wisdom, more grief`,
+`0 Tries pleasure; finds it vain
+-1 Laughter and pleasure are pointless
+0 Experiments with wine and folly
+0 Builds houses and vineyards
+0 Gardens and orchards
+0 Pools of water
+0 Servants and herds
+0 Silver, gold, singers
+1 Greater than all before, wisdom intact
+1 Delighted in his labor as his reward
+-2 All vanity, nothing gained
+0 Compares wisdom and folly
+1 Wisdom excels folly as light excels dark
+-1 Wise see ahead, yet share one fate
+-1 Same fate, so why be wise?
+-2 Wise and fool both forgotten
+-2 He hated life
+-2 He hated all his toil
+-1 The heir might be a fool
+-2 Despair over his labor
+-1 Fruit of toil goes to one who didn't work
+-1 What does a person really get?
+-2 Days of grief, sleepless nights
+2 Nothing better than to enjoy food and work, from God
+1 Who can enjoy without God?
+1 God gives joy to the good; sinners gather for others`,
+`0 There is a season for everything
+0 Birth and death, planting and uprooting
+0 Killing and healing, breaking and building
+0 Weeping and laughing, mourning and dancing
+0 Scattering and gathering stones
+0 Seeking and losing, keeping and discarding
+0 Tearing and mending, silence and speech
+0 Love and hate, war and peace
+-1 What gain has the worker?
+0 God has given a burden to humanity
+1 God makes everything beautiful in its time; eternity in the heart
+1 Best to rejoice and do good
+2 Eating, drinking, enjoying toil are God's gift
+1 God's work endures; he is to be feared
+0 What is has already been
+-2 Wickedness where justice should be
+1 God will judge righteous and wicked
+-1 Humans are like animals
+-2 Same fate as beasts; all vanity
+-1 All go to dust
+0 Who knows whether the spirit rises?
+1 Best to enjoy one's work; the future is unseen`,
+`-2 Oppression with no comforter
+-1 The dead are better off than the living
+-2 Better never to have been born
+-1 Toil springs from envy
+-1 The fool folds his hands and ruins himself
+1 Better a handful with quietness
+-1 Another vanity
+-2 The lonely worker is never satisfied
+1 Two are better than one
+1 One lifts the other when falling
+1 Two keep warm together
+1 A threefold cord is not quickly broken
+0 A poor wise youth beats a foolish king
+0 From prison to the throne
+-1 Crowds follow the youth
+-1 Later generations are unimpressed; vanity`,
+`0 Guard your steps at God's house
+0 Let your words be few
+0 Dreams come with much activity
+0 Pay vows promptly
+0 Better not to vow than not pay
+0 Don't let your mouth lead you into sin
+1 Fear God
+-1 Oppression of the poor; officials watch officials
+0 A king profits from the land
+-1 Lovers of money are never satisfied
+-1 More goods, more people consuming them
+1 The laborer's sleep is sweet
+-2 Hoarded riches hurt their owner
+-2 Wealth lost in a bad venture
+-2 Naked we came, naked we go
+-2 A grievous evil; toil for wind
+-2 Days spent in darkness, anger, sickness
+2 Good to eat, drink, and enjoy toil
+2 God enables people to enjoy wealth
+1 God keeps them occupied with joy`,
+`-1 An evil that weighs on humanity
+-2 God gives wealth but not the power to enjoy it
+-2 Hundred children, no burial; stillborn is better
+-2 The stillborn comes in vanity and darkness
+-1 Never sees the sun, yet has more rest
+-2 Thousand years without enjoyment
+-1 Toil for the mouth, never satisfied
+-1 What advantage has the wise?
+0 Sight of the eyes beats wandering desire
+-1 Can't contend with the mightier
+-1 More words, more vanity
+-1 Who knows what is good? Life is a shadow`,
+`1 A good name beats fine ointment
+0 The house of mourning is better
+0 Sorrow is better than laughter
+0 The wise heart is in mourning
+1 Rebuke of the wise beats fools' song
+-1 Fool's laughter crackles like thorns
+-1 Oppression drives the wise mad
+1 The end beats the beginning; be patient
+0 Don't be quick to anger
+0 Don't ask why former days were better
+1 Wisdom is good, like an inheritance
+1 Wisdom preserves life
+0 Consider God's work; who can straighten it?
+0 Prosperity and adversity both come from God
+-1 The righteous perish, the wicked live on
+0 Don't be over-righteous
+0 Don't be wicked or foolish
+1 Fear of God avoids both extremes
+1 Wisdom strengthens the wise
+-1 No one is righteous and never sins
+0 Don't heed every word
+0 You have cursed others too
+-1 Wisdom is far from me
+-1 What exists is deep, who can find it?
+0 Searched for wisdom and folly
+-1 The bitter woman is a snare
+0 Adding one thing to another
+-1 One man in a thousand, no woman
+0 God made humans upright; they seek schemes`,
+`1 Wisdom brightens the face
+0 Obey the king
+0 Don't hasten from his presence
+0 The king's word is supreme
+1 The obedient avoid harm; the wise know the time
+0 Every matter has its time; human trouble is heavy
+-1 No one knows the future
+-1 No one has power over death
+-1 One person rules another to his hurt
+-2 The wicked are buried with praise; vanity
+-1 Delayed sentence emboldens evil
+0 The sinner lives long, yet fear God
+1 It will go well with those who fear God
+-2 The righteous get the wicked's due; vanity
+2 I commend enjoyment; joy accompanies toil
+0 Cannot find out God's work; no sleep
+-1 No one can comprehend God's work`,
+`0 The righteous and wise are in God's hand
+-2 The same fate comes to all
+-2 Evil fills hearts; then death
+1 A living dog beats a dead lion
+-1 The dead know nothing
+-1 Their love and hate have perished
+2 Eat your bread with joy, drink your wine
+2 Wear white, anoint your head
+2 Enjoy life with the wife you love
+0 Work with might; no work in Sheol
+-1 Race not to the swift; time and chance
+-1 No one knows his time, like fish in a net
+0 Another example of wisdom
+0 A small city besieged
+-1 A poor wise man saved it and was forgotten
+0 Wisdom beats might, yet is despised
+1 Quiet words of the wise beat a ruler's shout
+0 Wisdom beats weapons; one sinner destroys much`,
+`-1 Dead flies spoil ointment
+0 The wise heart goes right, the fool's left
+-1 The fool lacks sense
+0 Stay calm before a ruler's anger
+-1 An evil: folly in high places
+-1 Fools in high places
+-1 Servants ride, princes walk
+-1 Digging a pit risks falling in
+-1 Quarrying stones brings danger
+0 A dull axe needs wisdom
+-1 The snake bites before it's charmed
+1 Wise words are gracious
+-1 The fool's talk ends in madness
+-1 Fools multiply words; the future is unknown
+-1 Fools' toil wearies them
+-1 Woe to a land with a child king
+1 Blessed is a land with a noble king
+-1 Laziness lets the house decay
+0 Feasts for laughter; money answers all
+0 Don't curse the king, even in thought`,
+`1 Cast your bread on the waters
+1 Give portions to seven or eight
+0 Clouds rain; trees lie where they fall
+0 Wind-watchers never sow
+0 You don't know God's work
+1 Sow in morning and evening
+1 Light is sweet
+1 Rejoice in all years; dark days will be many
+2 Rejoice, young man, but judgment is coming
+1 Remove vexation; youth is fleeting`,
+`1 Remember your Creator in youth
+-1 Before the light darkens
+-1 Aging: the keepers tremble
+-1 Doors shut, sounds fade
+-2 Fear of heights; going to the eternal home
+-1 The silver cord is snapped
+0 Dust returns to earth, spirit to God
+-2 Vanity of vanities, all is vanity
+1 The Teacher taught the people knowledge
+1 He sought words of delight and truth
+1 Wise words are like goads
+0 Making books is endless; study wearies
+1 Fear God and keep his commandments
+0 God will bring every deed to judgment`];
+const mk=()=>R.map(c=>c.split("\n").map(l=>{const i=l.indexOf(" ");return{s:+l.slice(0,i),n:l.slice(i+1)}}));
+let D=mk();const $=id=>document.getElementById(id);
+$("leg").innerHTML=L.map(l=>`<span><i style="background:${l[1]}"></i>${l[0]}</span>`).join("");
+function chart(){const w=D.reduce((a,c)=>a+c.length,0),B=8,M=40,W=M+w*B+20,H=330,mid=140;let x=M,out="";
+for(let s=-2;s<=2;s++){const y=mid-s*50;out+=`<line x1="${M-4}" x2="${W}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-dasharray="${s?'2 4':'0'}"/><text x="${M-8}" y="${y+4}" text-anchor="end">${s>0?'+'+s:s}</text>`}
+const pts=[];D.forEach((c,ci)=>{out+=`<line x1="${x}" x2="${x}" y1="20" y2="${mid+110}" stroke="var(--line)"/><text x="${x+3}" y="14">Ch ${ci+1}</text>`;
+c.forEach((v,vi)=>{const y=mid-v.s*50,h=Math.max(Math.abs(mid-y),3),top=v.s>0?y:mid-(v.s==0?1.5:0);
+out+=`<rect x="${x+1}" y="${top}" width="${B-2}" height="${h}" fill="${L[v.s+2][1]}" style="cursor:pointer" onclick="go(${ci},${vi})"><title>${ci+1}.${vi+1}: ${L[v.s+2][0]} — ${v.n}</title></rect><text transform="translate(${x+B/2+3},${mid+115}) rotate(-90)" text-anchor="end" font-size="7">${ci+1}.${vi+1}</text>`;pts.push([x+B/2,c,vi]);x+=B})});
+const all=D.flat();const p=pts.map((q,i)=>{let a=0,n=0;for(let j=Math.max(0,i-5);j<=Math.min(all.length-1,i+5);j++){a+=all[j].s;n++}return`${q[0]},${mid-a/n*50}`}).join(" ");
+out+=`<polyline points="${p}" fill="none" stroke="var(--fg)" stroke-width="2" opacity=".7"/>`;
+$("ch").setAttribute("viewBox",`0 0 ${W} ${H}`);$("ch").setAttribute("width",W);$("ch").setAttribute("height",H);$("ch").innerHTML=out;
+$("avg").innerHTML="<b>Mean mood:</b> "+D.map((c,i)=>`<span>Ch ${i+1}: ${(c.reduce((a,v)=>a+v.s,0)/c.length).toFixed(2)}</span>`).join("")+`<span>Whole book: ${(all.reduce((a,v)=>a+v.s,0)/all.length).toFixed(2)}</span><span>(line = 11-verse moving average)</span>`}
+function list(){$("list").innerHTML=D.map((c,ci)=>`<h3>Chapter ${ci+1}</h3>`+c.map((v,vi)=>`<div class="row" id="r${ci}_${vi}"><b>${ci+1}.${vi+1}</b><select onchange="D[${ci}][${vi}].s=+this.value;chart()">${L.map((l,i)=>`<option value="${i-2}"${v.s==i-2?' selected':''}>${l[0]}</option>`).join("")}</select><input value="${v.n.replace(/"/g,'&quot;')}" oninput="D[${ci}][${vi}].n=this.value"></div>`).join("")).join("")}
+function go(c,v){document.querySelectorAll(".sel").forEach(e=>e.classList.remove("sel"));const e=$(`r${c}_${v}`);e.classList.add("sel");e.scrollIntoView({block:"center",behavior:"smooth"})}
+$("ex").onclick=()=>{$("io").value=JSON.stringify(D)};
+$("im").onclick=()=>{try{const j=JSON.parse($("io").value);if(j.length!=12)throw 0;D=j;list();chart()}catch(e){alert("Invalid JSON")}};
+$("rs").onclick=()=>{D=mk();list();chart()};
+list();chart();
+</script></body></html>

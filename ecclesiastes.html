@@ -37,9 +37,11 @@ permalink: /ecclesiastes/
 <div class="ecc">
 <p class="note">My notes paraphrase each verse (no quoted text). Change any rating or note below and the graph updates instantly. Click a bar to jump to its verse.</p>
 <div class="fullwidth panel" id="printarea"><div class="printtitle">Ecclesiastes: verse-by-verse mood</div><div class="leg" id="leg"></div><div class="scroll"><svg id="ch"></svg></div><div class="avg" id="avg"></div></div>
-<div class="panel noprint"><button id="pdf">Save graph as PDF</button> <button id="rs">Reset to my ratings</button></div>
+<div class="panel noprint"><button id="pdf">Save graph as PDF</button> <button id="xl">Export to Excel</button> <button id="rs">Reset to my ratings</button></div>
 <div class="panel" id="list"></div>
 </div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script>
 const L=[["Very depressing","#c0392b"],["Depressing","#e67e22"],["Neutral","#8e9aa6"],["Positive","#6aa84f"],["Very positive","#1e8449"]];
 const R=[`0 Introduction: the Teacher, son of David
@@ -279,6 +281,123 @@ $("avg").innerHTML="<b>Mean mood:</b> "+D.map((c,i)=>`<span>Ch ${i+1}: ${(c.redu
 function list(){$("list").innerHTML=D.map((c,ci)=>`<h3>Chapter ${ci+1}</h3>`+c.map((v,vi)=>`<div class="row" id="r${ci}_${vi}"><b>${ci+1}.${vi+1}</b><select onchange="D[${ci}][${vi}].s=+this.value;chart()">${L.map((l,i)=>`<option value="${i-2}"${v.s==i-2?' selected':''}>${l[0]}</option>`).join("")}</select><input value="${v.n.replace(/"/g,'&quot;')}" oninput="D[${ci}][${vi}].n=this.value"></div>`).join("")).join("")}
 function go(c,v){document.querySelectorAll(".sel").forEach(e=>e.classList.remove("sel"));const e=$(`r${c}_${v}`);e.classList.add("sel");e.scrollIntoView({block:"center",behavior:"smooth"})}
 $("pdf").onclick=()=>window.print();
+
+async function buildXlsx(ExcelJS,JSZip,L,D){
+ const argb=c=>"FF"+c.slice(1).toUpperCase(),hex=c=>c.slice(1).toUpperCase();
+ const all=D.flat(),N=all.length,last=N+1;
+ const wb=new ExcelJS.Workbook();
+
+ // ---- Graph sheet (the chart itself is injected below) ----
+ const sg=wb.addWorksheet("Graph");
+ sg.getCell("A1").value="Ecclesiastes: verse-by-verse mood";sg.getCell("A1").font={bold:true,size:14};
+ sg.getCell("A2").value="This chart is linked to the Verses tab: change a score in column D there and the chart updates.";
+ sg.getCell("A2").font={italic:true,color:{argb:"FF666666"}};
+
+ // ---- Summary sheet ----
+ const sm=wb.addWorksheet("Summary"),ve=wb.addWorksheet("Verses");
+ sm.addRow(["Chapter","Verses","Mean mood"]).font={bold:true};
+ D.forEach((c,i)=>{
+  const r=sm.addRow([i+1,null,null]),n=r.number;
+  r.getCell(2).value={formula:"COUNTIF(Verses!$A:$A,A"+n+")",result:c.length};
+  r.getCell(3).value={formula:"AVERAGEIF(Verses!$A:$A,A"+n+",Verses!$D:$D)",result:c.reduce((a,v)=>a+v.s,0)/c.length};
+ });
+ const tr=sm.addRow(["Whole book",null,null]);tr.font={bold:true};
+ tr.getCell(2).value={formula:"COUNT(Verses!$D:$D)",result:N};
+ tr.getCell(3).value={formula:"AVERAGE(Verses!$D:$D)",result:all.reduce((a,v)=>a+v.s,0)/N};
+ sm.getColumn(3).numFmt="0.00";[1,2,3].forEach(i=>sm.getColumn(i).width=14);
+
+ // ---- Verses sheet: A-F data, H-L one column per mood, M moving average (chart feed) ----
+ const MA="Moving average (11 verses)";
+ ve.addRow(["Chapter","Verse","Reference","Score","Mood","Note",null,...L.map(l=>l[0]),MA]).font={bold:true};
+ const lab="CHOOSE(D{r}+3,"+L.map(l=>'"'+l[0]+'"').join(",")+")";
+ const helper=[],ma=[];
+ let k=0;
+ D.forEach((c,ci)=>c.forEach((v,vi)=>{
+  const r=ve.addRow([ci+1,vi+1,(ci+1)+"."+(vi+1),v.s,null,v.n]),n=r.number;
+  r.getCell(5).value={formula:lab.replace("{r}",n),result:L[v.s+2][0]};
+  r.getCell(4).dataValidation={type:"whole",operator:"between",formulae:[-2,2],showErrorMessage:true,errorTitle:"Score",error:"Enter a whole number from -2 to 2."};
+  const hv=[];
+  for(let i=-2;i<=2;i++){
+   const f=i==0?"IF($D"+n+"=0,0.08,0)":"IF($D"+n+"="+i+",$D"+n+",0)";
+   const res=i==0?(v.s==0?0.08:0):(v.s==i?i:0);
+   r.getCell(8+i+2).value={formula:f,result:res};hv.push(res);
+  }
+  helper.push(hv);
+  let a=0,m=0;for(let j=Math.max(0,k-5);j<=Math.min(N-1,k+5);j++){a+=all[j].s;m++}
+  ma.push(a/m);
+  r.getCell(13).value={formula:"AVERAGE(INDEX($D$2:$D$"+last+",MAX(1,ROW()-6)):INDEX($D$2:$D$"+last+",MIN("+N+",ROW()+4)))",result:a/m};
+  k++;
+ }));
+ ve.getCell("O1").value="Columns H to M feed the chart on the Graph tab (neutral is drawn as a thin 0.08 bar so it stays visible). Edit scores in column D only.";
+ ve.getCell("O1").font={italic:true,color:{argb:"FF666666"}};
+ for(let r=1;r<=last;r++)for(let c=8;c<=13;c++){const x=ve.getCell(r,c);if(r>1)x.font={color:{argb:"FF888888"}};x.numFmt=r>1?"0.00":"General"}
+ ve.addConditionalFormatting({ref:"D2:E"+last,rules:L.map((l,i)=>({type:"expression",priority:i+1,formulae:["$D2="+(i-2)],style:{fill:{type:"pattern",pattern:"solid",bgColor:{argb:argb(l[1])}},font:{color:{argb:"FFFFFFFF"}}}}))});
+ [8,7,10,8,16,70,3,15,12,12,12,15,24].forEach((x,i)=>ve.getColumn(i+1).width=x);
+ ve.views=[{state:"frozen",ySplit:1}];ve.autoFilter="A1:F1";
+
+ const base=await wb.xlsx.writeBuffer();
+
+ // ---- inject a native chart into the Graph sheet ----
+ const esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+ const labels=[];D.forEach((c,ci)=>c.forEach((v,vi)=>labels.push((ci+1)+"."+(vi+1))));
+ const catXml='<c:cat><c:strRef><c:f>Verses!$C$2:$C$'+last+'</c:f><c:strCache><c:ptCount val="'+N+'"/>'+labels.map((s,i)=>'<c:pt idx="'+i+'"><c:v>'+s+'</c:v></c:pt>').join("")+'</c:strCache></c:strRef></c:cat>';
+ const valXml=(col,arr)=>'<c:val><c:numRef><c:f>Verses!$'+col+'$2:$'+col+'$'+last+'</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="'+N+'"/>'+arr.map((x,i)=>'<c:pt idx="'+i+'"><c:v>'+x+'</c:v></c:pt>').join("")+'</c:numCache></c:numRef></c:val>';
+ const txXml=(col,name)=>'<c:tx><c:strRef><c:f>Verses!$'+col+'$1</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>'+esc(name)+'</c:v></c:pt></c:strCache></c:strRef></c:tx>';
+ const cols=["H","I","J","K","L"];
+ const bars=L.map((l,i)=>'<c:ser><c:idx val="'+i+'"/><c:order val="'+i+'"/>'+txXml(cols[i],l[0])+'<c:spPr><a:solidFill><a:srgbClr val="'+hex(l[1])+'"/></a:solidFill></c:spPr><c:invertIfNegative val="0"/>'+catXml+valXml(cols[i],helper.map(h=>h[i]))+'</c:ser>').join("");
+ const line='<c:ser><c:idx val="5"/><c:order val="5"/>'+txXml("M",MA)+'<c:spPr><a:ln w="28575" cap="rnd"><a:solidFill><a:srgbClr val="222222"/></a:solidFill><a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>'+catXml+valXml("M",ma)+'<c:smooth val="0"/></c:ser>';
+ const rich=(t,sz,rot)=>'<c:tx><c:rich><a:bodyPr'+(rot?' rot="-5400000" vert="horz"':'')+'/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="'+sz+'" b="0"/></a:pPr><a:r><a:rPr lang="en-US" sz="'+sz+'" b="0"/><a:t>'+esc(t)+'</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/>';
+ const grey='<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="BBBBBB"/></a:solidFill></a:ln></c:spPr>';
+ const chart='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+ +'<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+ +'<c:roundedCorners val="0"/><c:chart><c:title>'+rich("Ecclesiastes: verse-by-verse mood",1400)+'</c:title><c:autoTitleDeleted val="0"/>'
+ +'<c:plotArea><c:layout/>'
+ +'<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>'+bars+'<c:gapWidth val="10"/><c:overlap val="100"/><c:axId val="50010"/><c:axId val="50020"/></c:barChart>'
+ +'<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>'+line+'<c:marker val="1"/><c:axId val="50010"/><c:axId val="50020"/></c:lineChart>'
+ +'<c:catAx><c:axId val="50010"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>'+grey
+ +'<c:txPr><a:bodyPr rot="-5400000" vert="horz"/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="600"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>'
+ +'<c:crossAx val="50020"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:tickLblSkip val="1"/><c:noMultiLvlLbl val="1"/></c:catAx>'
+ +'<c:valAx><c:axId val="50020"/><c:scaling><c:orientation val="minMax"/><c:max val="2"/><c:min val="-2"/></c:scaling><c:delete val="0"/><c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="DDDDDD"/></a:solidFill><a:prstDash val="sysDot"/></a:ln></c:spPr></c:majorGridlines>'
+ +'<c:title>'+rich("Mood (-2 very depressing to +2 very positive)",900,true)+'</c:title>'
+ +'<c:numFmt formatCode="+0;-0;0" sourceLinked="0"/><c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>'+grey+'<c:crossAx val="50010"/><c:crosses val="autoZero"/><c:crossBetween val="between"/><c:majorUnit val="1"/></c:valAx>'
+ +'</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>'
+ +'<c:spPr><a:solidFill><a:srgbClr val="FFFFF8"/></a:solidFill><a:ln w="6350"><a:solidFill><a:srgbClr val="CCCCC0"/></a:solidFill></a:ln></c:spPr></c:chartSpace>';
+ const cx=Math.round(1500*9525),cy=Math.round(560*9525);
+ const drawing='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+ +'<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+ +'<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>3</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="'+cx+'" cy="'+cy+'"/>'
+ +'<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="2" name="Mood chart"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>';
+ const REL="http://schemas.openxmlformats.org/officeDocument/2006/relationships",PK="http://schemas.openxmlformats.org/package/2006/relationships";
+ const rels=(type,target)=>'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'+PK+'"><Relationship Id="rId1" Type="'+REL+'/'+type+'" Target="'+target+'"/></Relationships>';
+
+ const z=await JSZip.loadAsync(base);
+ z.file("xl/charts/chart1.xml",chart);
+ z.file("xl/drawings/drawing1.xml",drawing);
+ z.file("xl/drawings/_rels/drawing1.xml.rels",rels("chart","../charts/chart1.xml"));
+ z.file("xl/worksheets/_rels/sheet1.xml.rels",rels("drawing","../drawings/drawing1.xml"));
+ let sx=await z.file("xl/worksheets/sheet1.xml").async("string");
+ if(!/xmlns:r=/.test(sx))sx=sx.replace("<worksheet ",'<worksheet xmlns:r="'+REL+'" ');
+ sx=sx.replace("</worksheet>",'<drawing r:id="rId1"/></worksheet>');
+ z.file("xl/worksheets/sheet1.xml",sx);
+ let ct=await z.file("[Content_Types].xml").async("string");
+ ct=ct.replace("</Types>",'<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/><Override PartName="/xl/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/></Types>');
+ z.file("[Content_Types].xml",ct);
+ return z.generateAsync({type:"uint8array",compression:"DEFLATE"});
+}
+
+async function toExcel(){
+ if(typeof ExcelJS==="undefined"||typeof JSZip==="undefined"){alert("The Excel libraries could not be loaded. Check your connection and try again.");return}
+ const btn=$("xl");btn.disabled=true;
+ try{
+  const buf=await buildXlsx(ExcelJS,JSZip,L,D);
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  a.download="ecclesiastes-mood.xlsx";document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+ }catch(e){console.error(e);alert("Could not create the Excel file: "+(e&&e.message||e))}
+ finally{btn.disabled=false}
+}
+$("xl").onclick=toExcel;
 $("rs").onclick=()=>{D=mk();list();chart()};
 list();chart();
 </script>
